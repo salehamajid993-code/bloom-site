@@ -1046,7 +1046,7 @@ var DB = {
 };
 
 var App = {
-  user: DB.load('user',{name:'Sakura Bloom',username:'sakura_bloom',email:'demo@bloomenest.app',dob:'05-30',initials:'S'}),
+  user: DB.load('user',{name:'',username:''email:'',dob:'05-30',initials:'S'}),
   tasks: DB.load('tasks',[
     {id:1,text:'Review lecture notes for Chemistry',done:false,priority:'high',due:'Today',cat:'Study'},
     {id:2,text:'Submit assignment by tonight',done:false,priority:'high',due:'Today',cat:'Study'},
@@ -1119,35 +1119,65 @@ function authTab(t){
   document.getElementById('register-form').style.display=t==='register'?'block':'none';
 }
 
-function login(){
-  var e=document.getElementById('li-email').value.trim();
-  var p=document.getElementById('li-pass').value;
-  if(!e||!p){ toast('⚠️ Please fill in all fields'); return; }
-  App.user.name='Sakura Bloom'; App.user.initials='S';
-  document.getElementById('header-avatar').textContent=App.user.initials;
-  document.getElementById('pp-avatar').textContent=App.user.initials;
-  document.getElementById('pp-name').textContent=App.user.name;
-  document.getElementById('bday-name').textContent=App.user.name.split(' ')[0]+' 🌸';
+function login() {
+  var userInp = document.getElementById('li-email').value.trim(); // Username field
+  var passInp = document.getElementById('li-pass').value;
+  
+  var savedUser = localStorage.getItem('user_' + userInp);
+  
+  if(!savedUser) { toast('⚠️ User not found!'); return; }
+  
+  var userData = JSON.parse(savedUser);
+  
+  // App.user setup
+  App.user = userData;
+  localStorage.setItem('activeUser', userInp); // Session create karein
+  
+  // UI Update
+  document.getElementById('header-avatar').textContent = App.user.initials;
+  document.getElementById('pp-avatar').textContent = App.user.initials;
+  document.getElementById('pp-name').textContent = App.user.name;
+  document.getElementById('bday-name').textContent = App.user.name.split(' ')[0] + ' 🌸';
+  
   document.getElementById('auth-screen').classList.remove('active');
   document.getElementById('app-screen').classList.add('active');
   document.getElementById('fab').classList.add('visible');
+  
   updateNavBadges();
   navigate('dashboard');
   checkBirthday();
 }
 
-function register(){
-  var name=document.getElementById('reg-name').value.trim();
-  var user=document.getElementById('reg-user').value.trim();
-  var email=document.getElementById('reg-email').value.trim();
-  var pass=document.getElementById('reg-pass').value;
-  var pass2=document.getElementById('reg-pass2').value;
-  var dob=document.getElementById('reg-dob').value;
-  if(!name||!user||!email||!pass){ toast('⚠️ Please fill in all required fields'); return; }
-  if(pass!==pass2){ toast('⚠️ Passwords do not match'); return; }
-  App.user={name:name,username:user,email:email,dob:dob?dob.slice(5):'',initials:name[0].toUpperCase()};
-  save('user');
-  toast('🌸 Welcome to BloomNest, '+name+'!');
+function register() {
+  var name = document.getElementById('reg-name').value.trim();
+  var user = document.getElementById('reg-user').value.trim();
+  var email = document.getElementById('reg-email').value.trim();
+  var pass = document.getElementById('reg-pass').value;
+  var pass2 = document.getElementById('reg-pass2').value;
+  var dob = document.getElementById('reg-dob').value;
+
+  if(!name || !user || !email || !pass) { toast('⚠️ Please fill in all required fields'); return; }
+  if(pass !== pass2) { toast('⚠️ Passwords do not match'); return; }
+
+  // Check if user already exists
+  if(localStorage.getItem('user_' + user)) {
+    toast('⚠️ User already exists!');
+    return;
+  }
+
+  // Naye user ka object
+  var newUser = { 
+    name: name, 
+    username: user, 
+    email: email, 
+    dob: dob ? dob.slice(5) : '', 
+    initials: name[0].toUpperCase() 
+  };
+  
+  // Save to localStorage
+  localStorage.setItem('user_' + user, JSON.stringify(newUser));
+  
+  toast('🌸 Welcome to BloomNest, ' + name + '!');
   authTab('login');
 }
 
