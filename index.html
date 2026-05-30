@@ -969,10 +969,14 @@ textarea.form-input{resize:vertical;min-height:90px;line-height:1.5}
   <div class="profile-body">
     <div class="profile-section">
       <div class="profile-section-label">Account</div>
-      <div class="profile-row"><span>Member Since</span><span class="profile-value">May 2026</span></div>
+      <div class="profile-row"><span>Full Name</span><span class="profile-value" id="pp-fullname"></span></div>
+      <div class="profile-row"><span>Username</span><span class="profile-value" id="pp-usernamerow"></span></div>
+      <div class="profile-row"><span>Email</span><span class="profile-value" id="pp-emailrow" style="font-size:0.78rem"></span></div>
+      <div class="profile-row"><span>Phone</span><span class="profile-value" id="pp-phonerow"></span></div>
+      <div class="profile-row"><span>Member Since</span><span class="profile-value" id="pp-member-since"></span></div>
       <div class="profile-row"><span>Streak</span><span class="profile-value">🔥 7 days</span></div>
       <div class="profile-row"><span>Tasks Done</span><span class="profile-value" id="pp-done">0</span></div>
-      <div class="profile-row"><span>Notes Created</span><span class="profile-value" id="pp-notes">3</span></div>
+      <div class="profile-row"><span>Notes Created</span><span class="profile-value" id="pp-notes">0</span></div>
     </div>
     <div class="profile-section">
       <div class="profile-section-label">Theme</div>
@@ -1039,61 +1043,87 @@ textarea.form-input{resize:vertical;min-height:90px;line-height:1.5}
 //  BloomNest App — Complete Frontend
 // =========================================================
 
-// --- Data Store (localStorage persisted) ---
+// --- Data Store (localStorage persisted, per-user keyed) ---
 var DB = {
-  load: function(k,def){ try{ var v=localStorage.getItem('bn_'+k); return v?JSON.parse(v):def; }catch(e){ return def; } },
-  save: function(k,v){ try{ localStorage.setItem('bn_'+k,JSON.stringify(v)); }catch(e){} }
+  load: function(k,def,prefix){
+    try{ var v=localStorage.getItem((prefix||'bn_')+k); return v?JSON.parse(v):def; }catch(e){ return def; }
+  },
+  save: function(k,v,prefix){
+    try{ localStorage.setItem((prefix||'bn_')+k,JSON.stringify(v)); }catch(e){}
+  },
+  // all registered accounts stored under 'bn_accounts'
+  getAccounts: function(){ return this.load('accounts',{}); },
+  saveAccounts: function(a){ this.save('accounts',a); },
 };
 
+// Current logged-in user's storage prefix  (e.g. "bn_user_alice_")
+var userPrefix = 'bn_default_';
+
+function setUserPrefix(username){
+  userPrefix = 'bn_user_' + (username||'guest').toLowerCase().replace(/[^a-z0-9]/g,'_') + '_';
+}
+function uLoad(k,def){ return DB.load(k,def,userPrefix); }
+function uSave(k,v){ DB.save(k,v,userPrefix); }
+
+// Default starter data for brand-new users
+var DEFAULT_TASKS = [
+  {id:1,text:'Welcome to BloomNest! Tap to complete a task ✅',done:false,priority:'low',due:'Today',cat:'Personal'},
+  {id:2,text:'Try adding your first note 📓',done:false,priority:'low',due:'Today',cat:'Personal'},
+  {id:3,text:'Set a focus timer to start your day ⏱️',done:false,priority:'medium',due:'Today',cat:'Study'},
+];
+var DEFAULT_NOTES = [
+  {id:1,title:'Welcome to BloomNest 🌸',body:'This is your personal dreamy productivity space.\nAdd notes, track habits, set alarms and bloom every day! ✨',color:'n-lav',pinned:true,tag:'Personal',date:'Today'},
+];
+var DEFAULT_ALARMS = [
+  {id:1,time:'07:00',label:'Morning Motivation 🌅',days:'Mon – Fri',on:true},
+  {id:2,time:'22:00',label:'Bedtime Reminder 🌙',days:'Every day',on:false},
+];
+var DEFAULT_REMINDERS = [
+  {id:1,text:'💧 Drink water – stay hydrated!',time:'Every 2 hours',on:true},
+  {id:2,text:'💊 Take vitamins',time:'09:00 daily',on:true},
+];
+var DEFAULT_HABITS = [
+  {id:1,icon:'💧',name:'Drink 8 glasses of water',streak:0,done:false,target:8,current:0},
+  {id:2,icon:'📚',name:'Study for 2 hours',streak:0,done:false,target:2,current:0},
+  {id:3,icon:'🏃',name:'30 min walk / exercise',streak:0,done:false,target:1,current:0},
+  {id:4,icon:'🧘',name:'Meditate 10 minutes',streak:0,done:false,target:1,current:0},
+  {id:5,icon:'✍️',name:'Journal entry',streak:0,done:false,target:1,current:0},
+];
+
 var App = {
-  user: DB.load('user',{name:'',username:''email:'',dob:'05-30',initials:'S'}),
-  tasks: DB.load('tasks',[
-    {id:1,text:'Review lecture notes for Chemistry',done:false,priority:'high',due:'Today',cat:'Study'},
-    {id:2,text:'Submit assignment by tonight',done:false,priority:'high',due:'Today',cat:'Study'},
-    {id:3,text:'Plan weekly study schedule',done:true,priority:'medium',due:'Yesterday',cat:'Study'},
-    {id:4,text:'Buy stationery & art supplies',done:false,priority:'low',due:'This week',cat:'Personal'},
-    {id:5,text:'Read 30 pages of new novel',done:false,priority:'low',due:'This week',cat:'Personal'},
-    {id:6,text:'Call mom and catch up',done:true,priority:'medium',due:'Today',cat:'Personal'},
-  ]),
-  notes: DB.load('notes',[
-    {id:1,title:'Study Goals 🎯',body:'Chapter 5 – Thermodynamics\nRevise all formulas\nPractice past papers x3',color:'n-lav',pinned:true,tag:'Study',date:'Today'},
-    {id:2,title:'Grocery List 🛒',body:'Strawberries, Almond milk\nCinnamon tea, Greek yogurt\nRice cakes, Honey',color:'n-peach',pinned:false,tag:'Personal',date:'Yesterday'},
-    {id:3,title:'Dream Journal ✨',body:'Had the most beautiful dream about cherry blossoms falling in slow motion, and a garden full of fireflies...',color:'n-pink',pinned:false,tag:'Journal',date:'2 days ago'},
-  ]),
-  alarms: DB.load('alarms',[
-    {id:1,time:'07:00',label:'Morning Motivation 🌅',days:'Mon – Fri',on:true},
-    {id:2,time:'13:00',label:'Lunch Break 🍱',days:'Every day',on:true},
-    {id:3,time:'22:00',label:'Bedtime Reminder 🌙',days:'Every day',on:false},
-    {id:4,time:'09:30',label:'Study Session 📚',days:'Mon, Wed, Fri',on:true},
-  ]),
-  reminders: DB.load('reminders',[
-    {id:1,text:'💧 Drink water – stay hydrated!',time:'Every 2 hours',on:true},
-    {id:2,text:'💊 Take vitamins',time:'09:00 daily',on:true},
-    {id:3,text:'📚 Study session starts soon',time:'15:00 daily',on:false},
-    {id:4,text:'🌙 Wind-down routine',time:'21:30 daily',on:true},
-  ]),
-  habits: DB.load('habits',[
-    {id:1,icon:'💧',name:'Drink 8 glasses of water',streak:5,done:false,target:8,current:5},
-    {id:2,icon:'📚',name:'Study for 2 hours',streak:12,done:true,target:2,current:2},
-    {id:3,icon:'🏃',name:'30 min walk / exercise',streak:7,done:false,target:1,current:0},
-    {id:4,icon:'🧘',name:'Meditate 10 minutes',streak:3,done:true,target:1,current:1},
-    {id:5,icon:'✍️',name:'Journal entry',streak:2,done:false,target:1,current:0},
-  ]),
-  water: DB.load('water',5),
-  selectedMood: DB.load('mood',-1),
-  events: DB.load('events',[
-    {id:1,title:'Chemistry Exam 📝',date:todayPlus(0),color:'#d868b0',time:'09:00'},
-    {id:2,title:'Study Group Meeting 📚',date:todayPlus(2),color:'#9060d0',time:'14:00'},
-    {id:3,title:'Assignment Deadline ✅',date:todayPlus(4),color:'#5aabdf',time:'23:59'},
-    {id:4,title:'Mom\'s Birthday 🎂',date:todayPlus(7),color:'#e8789e',time:'All day'},
-  ]),
+  user: {name:'',username:'',email:'',phone:'',dob:'',initials:'?',joinDate:''},
+  tasks: [],
+  notes: [],
+  alarms: [],
+  reminders: [],
+  habits: [],
+  water: 0,
+  selectedMood: -1,
+  events: [],
   pom:{running:false,seconds:25*60,mode:'focus',total:25*60,sessions:0,interval:null},
   calOffset:0,
   page:'dashboard',
-  nextId: DB.load('nextId',100),
+  nextId: 100,
 };
 
-function save(k){ DB.save(k, App[k]); }
+// Load all per-user data into App after login
+function loadUserData(){
+  var isNewUser = !uLoad('_initialized', false);
+  App.tasks      = uLoad('tasks',   isNewUser ? JSON.parse(JSON.stringify(DEFAULT_TASKS))    : []);
+  App.notes      = uLoad('notes',   isNewUser ? JSON.parse(JSON.stringify(DEFAULT_NOTES))    : []);
+  App.alarms     = uLoad('alarms',  isNewUser ? JSON.parse(JSON.stringify(DEFAULT_ALARMS))   : []);
+  App.reminders  = uLoad('reminders', isNewUser ? JSON.parse(JSON.stringify(DEFAULT_REMINDERS)) : []);
+  App.habits     = uLoad('habits',  isNewUser ? JSON.parse(JSON.stringify(DEFAULT_HABITS))   : []);
+  App.water      = uLoad('water',   0);
+  App.selectedMood = uLoad('mood',  -1);
+  App.events     = uLoad('events',  isNewUser ? [
+    {id:1,title:'My First Event 📅',date:todayPlus(3),color:'#d868b0',time:'10:00'},
+  ] : []);
+  App.nextId     = uLoad('nextId',  200);
+  if(isNewUser){ uSave('_initialized', true); }
+}
+
+function save(k){ uSave(k, App[k]); }
 function newId(){ App.nextId++; save('nextId'); return App.nextId; }
 
 function todayPlus(d){ var t=new Date(); t.setDate(t.getDate()+d); return t.toISOString().split('T')[0]; }
@@ -1119,81 +1149,132 @@ function authTab(t){
   document.getElementById('register-form').style.display=t==='register'?'block':'none';
 }
 
-function login() {
-  var userInp = document.getElementById('li-email').value.trim(); // Username field
-  var passInp = document.getElementById('li-pass').value;
-  
-  var savedUser = localStorage.getItem('user_' + userInp);
-  
-  if(!savedUser) { toast('⚠️ User not found!'); return; }
-  
-  var userData = JSON.parse(savedUser);
-  
-  // App.user setup
-  App.user = userData;
-  localStorage.setItem('activeUser', userInp); // Session create karein
-  
-  // UI Update
-  document.getElementById('header-avatar').textContent = App.user.initials;
-  document.getElementById('pp-avatar').textContent = App.user.initials;
-  document.getElementById('pp-name').textContent = App.user.name;
-  document.getElementById('bday-name').textContent = App.user.name.split(' ')[0] + ' 🌸';
-  
+// Apply the current App.user data to every UI element that shows user info
+function applyUserToUI(){
+  var u = App.user;
+  var initials = u.name ? u.name.trim().split(/\s+/).map(function(w){ return w[0]; }).join('').toUpperCase().slice(0,2) : '?';
+  u.initials = initials;
+  document.getElementById('header-avatar').textContent  = initials;
+  document.getElementById('pp-avatar').textContent      = initials;
+  document.getElementById('pp-name').textContent        = u.name;
+  document.getElementById('pp-username').textContent    = '@'+u.username+' · '+u.email;
+  document.getElementById('bday-name').textContent      = u.name.split(' ')[0]+' 🌸';
+  // Profile panel detail rows
+  var fn = document.getElementById('pp-fullname');     if(fn) fn.textContent = u.name;
+  var un = document.getElementById('pp-usernamerow');  if(un) un.textContent = '@'+u.username;
+  var em = document.getElementById('pp-emailrow');     if(em) em.textContent = u.email;
+  var ph = document.getElementById('pp-phonerow');     if(ph) ph.textContent = u.phone || '—';
+  var ms = document.getElementById('pp-member-since'); if(ms) ms.textContent = u.joinDate || 'Recently';
+}
+
+function login(){
+  var input = document.getElementById('li-email').value.trim().toLowerCase();
+  var pass  = document.getElementById('li-pass').value;
+  if(!input || !pass){ toast('⚠️ Please fill in all fields'); return; }
+
+  var accounts = DB.getAccounts();
+
+  // Find account by email OR username
+  var found = null;
+  Object.keys(accounts).forEach(function(key){
+    var acc = accounts[key];
+    if(acc.email.toLowerCase()===input || acc.username.toLowerCase()===input){
+      found = acc;
+    }
+  });
+
+  // Allow demo login even with no registered accounts
+  if(!found && (input==='demo@bloomenest.app' || input==='demo')){
+    found = {
+      name:'Demo User', username:'demo', email:'demo@bloomenest.app',
+      phone:'', dob:'', password:'password123',
+      joinDate: new Date().toLocaleDateString('en',{month:'long',year:'numeric'})
+    };
+  }
+
+  if(!found){ toast('⚠️ No account found with that email or username'); return; }
+  if(found.password !== pass){ toast('⚠️ Incorrect password. Please try again'); return; }
+
+  // Set user and load their personal data
+  App.user = {
+    name:     found.name,
+    username: found.username,
+    email:    found.email,
+    phone:    found.phone   || '',
+    dob:      found.dob     || '',
+    joinDate: found.joinDate || new Date().toLocaleDateString('en',{month:'long',year:'numeric'}),
+    initials: ''
+  };
+  setUserPrefix(found.username);
+  loadUserData();
+  applyUserToUI();
+
   document.getElementById('auth-screen').classList.remove('active');
   document.getElementById('app-screen').classList.add('active');
   document.getElementById('fab').classList.add('visible');
-  
+  // Clear login fields
+  document.getElementById('li-email').value = '';
+  document.getElementById('li-pass').value  = '';
   updateNavBadges();
   navigate('dashboard');
+  toast('Welcome back, '+App.user.name.split(' ')[0]+'! 🌸');
   checkBirthday();
 }
 
-function register() {
-  var name = document.getElementById('reg-name').value.trim();
-  var user = document.getElementById('reg-user').value.trim();
-  var email = document.getElementById('reg-email').value.trim();
-  var pass = document.getElementById('reg-pass').value;
+function register(){
+  var name  = document.getElementById('reg-name').value.trim();
+  var user  = document.getElementById('reg-user').value.trim().toLowerCase().replace(/\s+/g,'_');
+  var email = document.getElementById('reg-email').value.trim().toLowerCase();
+  var phone = document.getElementById('reg-phone').value.trim();
+  var dob   = document.getElementById('reg-dob').value;
+  var pass  = document.getElementById('reg-pass').value;
   var pass2 = document.getElementById('reg-pass2').value;
-  var dob = document.getElementById('reg-dob').value;
 
-  if(!name || !user || !email || !pass) { toast('⚠️ Please fill in all required fields'); return; }
-  if(pass !== pass2) { toast('⚠️ Passwords do not match'); return; }
+  if(!name || !user || !email || !pass){ toast('⚠️ Please fill in all required fields'); return; }
+  if(pass !== pass2){ toast('⚠️ Passwords do not match'); return; }
+  if(pass.length < 6){ toast('⚠️ Password must be at least 6 characters'); return; }
 
-  // Check if user already exists
-  if(localStorage.getItem('user_' + user)) {
-    toast('⚠️ User already exists!');
-    return;
-  }
+  var accounts = DB.getAccounts();
 
-  // Naye user ka object
-  var newUser = { 
-    name: name, 
-    username: user, 
-    email: email, 
-    dob: dob ? dob.slice(5) : '', 
-    initials: name[0].toUpperCase() 
-  };
-  
-  // Save to localStorage
-  localStorage.setItem('user_' + user, JSON.stringify(newUser));
-  
-  toast('🌸 Welcome to BloomNest, ' + name + '!');
+  // Check email or username not already taken
+  var emailTaken = Object.keys(accounts).some(function(k){ return accounts[k].email === email; });
+  var userTaken  = Object.keys(accounts).some(function(k){ return accounts[k].username === user; });
+  if(emailTaken){ toast('⚠️ That email is already registered'); return; }
+  if(userTaken){  toast('⚠️ That username is already taken'); return; }
+
+  // Save new account
+  var joinDate = new Date().toLocaleDateString('en',{month:'long',year:'numeric'});
+  accounts[user] = {name:name, username:user, email:email, phone:phone,
+    dob: dob ? dob.slice(5) : '',  // store as MM-DD
+    password:pass, joinDate:joinDate};
+  DB.saveAccounts(accounts);
+
+  toast('🌸 Account created! Welcome to BloomNest, '+name.split(' ')[0]+'!');
+  // Pre-fill login fields and switch to login
+  document.getElementById('li-email').value = email;
+  document.getElementById('li-pass').value  = pass;
   authTab('login');
+  // Clear register fields
+  ['reg-name','reg-user','reg-email','reg-phone','reg-dob','reg-pass','reg-pass2'].forEach(function(id){
+    document.getElementById(id).value='';
+  });
 }
 
 function logout(){
+  clearInterval(App.pom.interval); App.pom.running=false;
+  App.user = {name:'',username:'',email:'',phone:'',dob:'',initials:'?'};
   document.getElementById('app-screen').classList.remove('active');
   document.getElementById('auth-screen').classList.add('active');
   document.getElementById('fab').classList.remove('visible');
   closeProfile();
-  clearInterval(App.pom.interval); App.pom.running=false;
 }
 
 // --- Birthday ---
 function checkBirthday(){
+  if(!App.user.dob) return;
   var now=new Date();
   var mmdd=(now.getMonth()+1).toString().padStart(2,'0')+'-'+now.getDate().toString().padStart(2,'0');
-  if(App.user.dob===mmdd || App.user.dob==='05-30'){
+  if(App.user.dob===mmdd){
     setTimeout(function(){ document.getElementById('bday-overlay').classList.add('show'); },700);
   }
 }
@@ -1741,11 +1822,18 @@ function handleSearch(val){
 }
 
 // --- Profile ---
-function openProfile(){ 
+function openProfile(){
+  var u = App.user;
+  document.getElementById('pp-avatar').textContent  = u.initials;
+  document.getElementById('pp-name').textContent    = u.name;
+  document.getElementById('pp-username').textContent= '@'+u.username+' · '+u.email;
+  document.getElementById('pp-done').textContent    = App.tasks.filter(function(t){ return t.done; }).length;
+  document.getElementById('pp-notes').textContent   = App.notes.length;
+  // Update member-since row if element exists
+  var ms = document.getElementById('pp-member-since');
+  if(ms) ms.textContent = u.joinDate || 'Recently';
   document.getElementById('profile-overlay').classList.add('open');
   document.getElementById('profile-panel').classList.add('open');
-  document.getElementById('pp-done').textContent=App.tasks.filter(function(t){ return t.done; }).length;
-  document.getElementById('pp-notes').textContent=App.notes.length;
 }
 function closeProfile(){
   document.getElementById('profile-overlay').classList.remove('open');
